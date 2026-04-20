@@ -1,5 +1,6 @@
 from collections import UserDict
 from datetime import datetime, date
+import pickle
 
 
 class Field:
@@ -146,6 +147,30 @@ class AddressBook(UserDict):
             chunk = records[i : i + n]
             yield chunk
 
+    def save_to_file(self, filename="contact_book.pkl"):
+        with open(filename, "wb") as fh:
+            pickle.dump(self.data, fh)
+
+    def read_from_file(self, filename="contact_book.pkl"):
+        try:
+            with open(filename, "rb") as fh:
+                self.data = pickle.load(fh)
+        except FileNotFoundError:
+            pass
+
+    def search_contacts(self, query):
+        result = []
+        for record in self.data.values():
+            if query in record.name.value:
+                result.append(record)
+                continue
+            for phone in record.phones:
+                if query in phone.value:
+                    result.append(record)
+                    break
+        return result
+
+
 def input_error(func):
     def check_errors(*args):
         try:
@@ -161,13 +186,13 @@ class Operator:
 
     def __init__(self):
         self.contact_book = AddressBook()
+        self.contact_book.read_from_file()
         self.COMMANDS = {
             "hello": lambda _: "How can I help you?",
             "add": self.add_contact,
             "change": self.change_contact,
             "rename": self.rename_contact,
-            "phone": self.show_phone_number,
-            "search": self.find_by_phone_number,
+            "find": self.search,
             "show all": self.show_all_numbers,
             "delete": self.delete_contact,
             "remove": self.remove_phone_number,
@@ -210,6 +235,7 @@ class Operator:
                 print(result)
 
                 if result == "Good Bye!":
+                    self.contact_book.save_to_file()
                     break
             else:
                 print("Error: Unknown command.")
@@ -222,8 +248,7 @@ class Operator:
             "add [name] [phone]              - Add a new contact or phone\n"
             "change [name] [old] [new_phone] - Change an existing phone number\n"
             "rename [old_name] [new_name]    - Change a contact's name\n"
-            "phone [name]                    - Show phones for a contact\n"
-            "search [phone]                  - Find contact name by phone number\n"
+            "find [query]                    - Find contacts by name or phone number matches\n"
             "show all                        - Show all contacts\n"
             "delete [name]                   - Delete a whole contact\n"
             "remove [name] [phone]           - Remove a specific phone\n"
@@ -325,32 +350,19 @@ class Operator:
         return f"Phone {phone} removed from contact {name}."
 
     @input_error
-    def show_phone_number(self, args):
+    def search(self, args):
         self.check_correct(args, self.error_messages, 1)
 
-        name = args[0]
+        query = args[0]
 
-        record = self.contact_book.find(name)
-        if record:
-            return str(record)
+        records = self.contact_book.search_contacts(query)
+        if records:
+            result = []
+            for record in records:
+                result.append(str(record))
+            return "\n".join(result)
         else:
-            return f"Error: Contact {name} doesn't exist."
-
-    @input_error
-    def find_by_phone_number(self, args):
-        self.check_correct(args, self.error_messages, 1)
-
-        phone = args[0]
-
-        valid_phone = Phone(phone).value
-
-        owner = self.contact_book.find_owner_by_phone(valid_phone)
-
-        if owner:
-            record = self.contact_book.find(owner)
-            return str(record)
-        else:
-            return f"Phone {valid_phone} not found in contacts."
+            return f"Error: Contact with {query} is not found."
 
     @input_error
     def show_birthday(self, args):
